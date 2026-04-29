@@ -201,17 +201,29 @@ export default Vue.extend({
         for (const square of del) {
           this.$set(this.squareData[square[0]], square[1], '0');
         }
-        for (let j: number = 0; j < n; ++j) {
-          let t: number = m - 1;
-          for (let i: number = m - 1; i >= 0; --i) {
-            if (this.squareData[i][j] !== '0') {
-              [this.squareData[t][j], this.squareData[i][j]] = [this.squareData[i][j], this.squareData[t][j]];
-              t -= 1;
-            }
+        this.dropSquares();
+      }
+      this.fillSquare();
+    },
+    dropSquares(): void {
+      const m: number = this.gridSize;
+      const n: number = this.gridSize;
+      for (let j: number = 0; j < n; j++) {
+        const column: string[] = [];
+        for (let i: number = m - 1; i >= 0; i--) {
+          if (this.squareData[i][j] !== '0') {
+            column.push(this.squareData[i][j]);
+          }
+        }
+        const emptyCount: number = m - column.length;
+        for (let i: number = 0; i < m; i++) {
+          if (i < emptyCount) {
+            this.$set(this.squareData[i], j, '0');
+          } else {
+            this.$set(this.squareData[i], j, column[m - 1 - i]);
           }
         }
       }
-      this.fillSquare();
     },
     dragStart(row: number, col: number): void {
       const event = window.event || arguments[0];
