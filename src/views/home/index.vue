@@ -57,6 +57,8 @@ export default Vue.extend({
       const n: number = 10;
       while (true) {
         const del: any[] = [];
+        const specialEffects: any[] = [];
+        
         for (let i: number = 0; i < m; i++) {
           for (let j: number = 0; j < n; j++) {
             if (this.squareData[i][j] === '0') {
@@ -66,23 +68,97 @@ export default Vue.extend({
             let x1: number = i;
             let y0: number = j;
             let y1: number = j;
-            while (x0 >= 0 && x0 > i - 3 && this.squareData[x0][j] === this.squareData[i][j]) {
+            
+            while (x0 >= 0 && x0 > i - 10 && this.squareData[x0][j] === this.squareData[i][j]) {
               --x0;
             }
-            while (x1 < m && x1 < i + 3 && this.squareData[x1][j] === this.squareData[i][j]) {
+            x0++;
+            
+            while (x1 < m && x1 < i + 10 && this.squareData[x1][j] === this.squareData[i][j]) {
               ++x1;
             }
-            while (y0 >= 0 && y0 > j - 3 && this.squareData[i][y0] === this.squareData[i][j]) {
+            x1--;
+            
+            while (y0 >= 0 && y0 > j - 10 && this.squareData[i][y0] === this.squareData[i][j]) {
               --y0;
             }
-            while (y1 < n && y1 < j + 3 && this.squareData[i][y1] === this.squareData[i][j]) {
+            y0++;
+            
+            while (y1 < n && y1 < j + 10 && this.squareData[i][y1] === this.squareData[i][j]) {
               ++y1;
             }
-            if (x1 - x0 > 3 || y1 - y0 > 3) {
-              del.push([i, j]);
+            y1--;
+            
+            const verticalCount = x1 - x0 + 1;
+            const horizontalCount = y1 - y0 + 1;
+            
+            if (verticalCount >= 3 || horizontalCount >= 3) {
+              if (verticalCount >= 3) {
+                for (let k = x0; k <= x1; k++) {
+                  if (!del.some((d: any[]) => d[0] === k && d[1] === j)) {
+                    del.push([k, j]);
+                  }
+                }
+              }
+              if (horizontalCount >= 3) {
+                for (let k = y0; k <= y1; k++) {
+                  if (!del.some((d: any[]) => d[0] === i && d[1] === k)) {
+                    del.push([i, k]);
+                  }
+                }
+              }
+              
+              if (i === Math.floor((x0 + x1) / 2) && j === Math.floor((y0 + y1) / 2)) {
+                if (verticalCount >= 5 || horizontalCount >= 5) {
+                  specialEffects.push({
+                    type: 'bomb',
+                    row: i,
+                    col: j
+                  });
+                } else if (verticalCount >= 4) {
+                  specialEffects.push({
+                    type: 'line_col',
+                    col: j
+                  });
+                } else if (horizontalCount >= 4) {
+                  specialEffects.push({
+                    type: 'line_row',
+                    row: i
+                  });
+                }
+              }
             }
           }
         }
+        
+        for (const effect of specialEffects) {
+          if (effect.type === 'line_row') {
+            for (let j = 0; j < n; j++) {
+              if (!del.some((d: any[]) => d[0] === effect.row && d[1] === j)) {
+                del.push([effect.row, j]);
+              }
+            }
+          } else if (effect.type === 'line_col') {
+            for (let i = 0; i < m; i++) {
+              if (!del.some((d: any[]) => d[0] === i && d[1] === effect.col)) {
+                del.push([i, effect.col]);
+              }
+            }
+          } else if (effect.type === 'bomb') {
+            for (let di = -1; di <= 1; di++) {
+              for (let dj = -1; dj <= 1; dj++) {
+                const ni = effect.row + di;
+                const nj = effect.col + dj;
+                if (ni >= 0 && ni < m && nj >= 0 && nj < n) {
+                  if (!del.some((d: any[]) => d[0] === ni && d[1] === nj)) {
+                    del.push([ni, nj]);
+                  }
+                }
+              }
+            }
+          }
+        }
+        
         if (del.length === 0) {
           break;
         }
