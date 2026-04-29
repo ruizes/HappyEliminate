@@ -13,10 +13,10 @@
         v-for="(_item, _index) in item"
         :key="_index"
         class="square"
-        :class="_item"
+        :class="getSquareClass(_item)"
         @mousedown="dragStart(index, _index)"
         @mouseup="dragEnd">
-        {{_item}}
+        {{getSquareText(_item)}}
       </div>
     </div>
   </div>
@@ -24,33 +24,96 @@
 
 <script lang="ts">
 import Vue from 'vue';
+
+interface Square {
+  type: string;
+  isIce: boolean;
+  iceLayer: number;
+  isRock: boolean;
+  hasChain: boolean;
+  isEmpty: boolean;
+}
+
 export default Vue.extend({
   name: 'Home',
   data() {
     return {
-      squareData: [], // 消消乐数据
-      score: 10, // 得分
-      startCoordinates: [0, 0], // 开始的坐标位置
-      endCoordinates: [0, 0], // 结束的坐标位置
-      clickSquare: [], // 点击的方块位置
+      squareData: [] as Square[][],
+      score: 10,
+      startCoordinates: [0, 0],
+      endCoordinates: [0, 0],
+      clickSquare: [],
     };
   },
   methods: {
+    createSquare(type: string, isIce: boolean = false, iceLayer: number = 0, isRock: boolean = false, hasChain: boolean = false, isEmpty: boolean = false): Square {
+      return { type, isIce, iceLayer, isRock, hasChain, isEmpty };
+    },
+    createEmptySquare(): Square {
+      return this.createSquare('0', false, 0, false, false, true);
+    },
+    getSquareClass(square: Square): string {
+      if (square.isEmpty) return 'empty';
+      let classes: string[] = [];
+      if (square.isRock) {
+        classes.push('rock');
+      } else if (square.isIce) {
+        classes.push(`ice-${square.iceLayer}`);
+        classes.push(square.type);
+      } else {
+        classes.push(square.type);
+      }
+      if (square.hasChain) {
+        classes.push('chain');
+      }
+      return classes.join(' ');
+    },
+    getSquareText(square: Square): string {
+      if (square.isEmpty) return '';
+      if (square.isRock) return '🪨';
+      if (square.isIce) {
+        if (square.iceLayer === 2) return `❄️${square.type}`;
+        return `🧊${square.type}`;
+      }
+      if (square.hasChain) return `⛓️${square.type}`;
+      return square.type;
+    },
     init(): void {
       this.squareData = [];
       const chars: string[] = ['A', 'S', 'D', 'F', 'G', 'H', 'J'];
+      const obstacleChance = 0.15;
+      
       for (let i = 0; i < 10; i++) {
         for (let j = 0; j < 10; j++) {
           if (j === 0) {
-            // @ts-ignore
-            this.squareData.push([chars[Math.floor(Math.random() * 7)]]);
-          } else {
-            this.$set(this.squareData[i], j, chars[Math.floor(Math.random() * 7)]);
+            this.squareData.push([this.createEmptySquare()]);
           }
+          
+          const rand = Math.random();
+          let square: Square;
+          
+          if (rand < obstacleChance * 0.3) {
+            square = this.createSquare('R', false, 0, true, false, false);
+          } else if (rand < obstacleChance * 0.6) {
+            const char = chars[Math.floor(Math.random() * 7)];
+            square = this.createSquare(char, true, 2, false, false, false);
+          } else if (rand < obstacleChance * 0.9) {
+            const char = chars[Math.floor(Math.random() * 7)];
+            square = this.createSquare(char, false, 0, false, true, false);
+          } else {
+            square = this.createSquare(chars[Math.floor(Math.random() * 7)]);
+          }
+          
+          this.$set(this.squareData[i], j, square);
         }
       }
       this.score = 10;
       this.clear();
+    },
+    canMatch(square1: Square, square2: Square): boolean {
+      if (square1.isEmpty || square2.isEmpty) return false;
+      if (square1.isRock || square2.isRock) return false;
+      return square1.type === square2.type;
     },
     clear(): void {
       const m: number = 10;
@@ -59,23 +122,24 @@ export default Vue.extend({
         const del: any[] = [];
         for (let i: number = 0; i < m; i++) {
           for (let j: number = 0; j < n; j++) {
-            if (this.squareData[i][j] === '0') {
+            const current = this.squareData[i][j];
+            if (current.isEmpty || current.isRock) {
               continue;
             }
             let x0: number = i;
             let x1: number = i;
             let y0: number = j;
             let y1: number = j;
-            while (x0 >= 0 && x0 > i - 3 && this.squareData[x0][j] === this.squareData[i][j]) {
+            while (x0 >= 0 && x0 > i - 3 && this.canMatch(this.squareData[x0][j], current)) {
               --x0;
             }
-            while (x1 < m && x1 < i + 3 && this.squareData[x1][j] === this.squareData[i][j]) {
+            while (x1 < m && x1 < i + 3 && this.canMatch(this.squareData[x1][j], current)) {
               ++x1;
             }
-            while (y0 >= 0 && y0 > j - 3 && this.squareData[i][y0] === this.squareData[i][j]) {
+            while (y0 >= 0 && y0 > j - 3 && this.canMatch(this.squareData[i][y0], current)) {
               --y0;
             }
-            while (y1 < n && y1 < j + 3 && this.squareData[i][y1] === this.squareData[i][j]) {
+            while (y1 < n && y1 < j + 3 && this.canMatch(this.squareData[i][y1], current)) {
               ++y1;
             }
             if (x1 - x0 > 3 || y1 - y0 > 3) {
@@ -88,14 +152,39 @@ export default Vue.extend({
         }
         this.score += del.length;
         for (const square of del) {
-          this.$set(this.squareData[square[0]], square[1], '0');
+          const [i, j] = square;
+          const current = this.squareData[i][j];
+          
+          if (current.isIce) {
+            if (current.iceLayer > 1) {
+              this.$set(this.squareData[i], j, this.createSquare(
+                current.type,
+                true,
+                current.iceLayer - 1,
+                false,
+                current.hasChain,
+                false
+              ));
+            } else {
+              this.$set(this.squareData[i], j, this.createEmptySquare());
+            }
+          } else {
+            this.$set(this.squareData[i], j, this.createEmptySquare());
+          }
         }
         for (let j: number = 0; j < n; ++j) {
-          let t: number = m - 1;
-          for (let i: number = m - 1; i >= 0; --i) {
-            if (this.squareData[i][j] !== '0') {
-              [this.squareData[t][j], this.squareData[i][j]] = [this.squareData[i][j], this.squareData[t][j]];
-              t -= 1;
+          const column: Square[] = [];
+          for (let i: number = 0; i < m; ++i) {
+            if (!this.squareData[i][j].isEmpty) {
+              column.push(this.squareData[i][j]);
+            }
+          }
+          const emptyCount = m - column.length;
+          for (let i: number = 0; i < m; ++i) {
+            if (i < emptyCount) {
+              this.$set(this.squareData[i], j, this.createEmptySquare());
+            } else {
+              this.$set(this.squareData[i], j, column[i - emptyCount]);
             }
           }
         }
@@ -103,43 +192,56 @@ export default Vue.extend({
       this.fillSquare();
     },
     dragStart(row: number, col: number): void {
-      // console.log(event.offsetX, event.offsetY);
       const event = window.event || arguments[0];
       this.startCoordinates = [event.clientX, event.clientY];
       this.$set(this.clickSquare, 0, row);
       this.$set(this.clickSquare, 1, col);
     },
+    canSwap(row1: number, col1: number, row2: number, col2: number): boolean {
+      const square1 = this.squareData[row1][col1];
+      const square2 = this.squareData[row2][col2];
+      if (square1.hasChain || square1.isRock) return false;
+      if (square2.hasChain || square2.isRock) return false;
+      return true;
+    },
     dragEnd(event: any): void {
-      // console.log(event.offsetX, event.offsetY);
       this.endCoordinates = [event.clientX, event.clientY];
       const x: number = this.endCoordinates[0] - this.startCoordinates[0];
       const y: number = this.endCoordinates[1] - this.startCoordinates[1];
-      // console.log(this.startCoordinates, this.endCoordinates, x, y);
       const row: number = this.clickSquare[0];
       const col: number = this.clickSquare[1];
+      
       if (Math.abs(x) >= Math.abs(y)) {
         if (x < 0 && col > 0) {
-          const a: string = this.squareData[row][col];
-          const b: string = this.squareData[row][col - 1];
-          this.$set(this.squareData[row], col, b);
-          this.$set(this.squareData[row], col - 1, a);
+          if (this.canSwap(row, col, row, col - 1)) {
+            const a = this.squareData[row][col];
+            const b = this.squareData[row][col - 1];
+            this.$set(this.squareData[row], col, b);
+            this.$set(this.squareData[row], col - 1, a);
+          }
         } else if (x > 0 && col < 9) {
-          const a: string = this.squareData[row][col];
-          const b: string = this.squareData[row][col + 1];
-          this.$set(this.squareData[row], col, b);
-          this.$set(this.squareData[row], col + 1, a);
+          if (this.canSwap(row, col, row, col + 1)) {
+            const a = this.squareData[row][col];
+            const b = this.squareData[row][col + 1];
+            this.$set(this.squareData[row], col, b);
+            this.$set(this.squareData[row], col + 1, a);
+          }
         }
       } else {
         if (y > 0 && row < 9) {
-          const a: string = this.squareData[row][col];
-          const b: string = this.squareData[row + 1][col];
-          this.$set(this.squareData[row], col, b);
-          this.$set(this.squareData[row + 1], col, a);
+          if (this.canSwap(row, col, row + 1, col)) {
+            const a = this.squareData[row][col];
+            const b = this.squareData[row + 1][col];
+            this.$set(this.squareData[row], col, b);
+            this.$set(this.squareData[row + 1], col, a);
+          }
         } else if (y < 0 && row > 0) {
-          const a: string = this.squareData[row][col];
-          const b: string = this.squareData[row - 1][col];
-          this.$set(this.squareData[row], col, b);
-          this.$set(this.squareData[row - 1], col, a);
+          if (this.canSwap(row, col, row - 1, col)) {
+            const a = this.squareData[row][col];
+            const b = this.squareData[row - 1][col];
+            this.$set(this.squareData[row], col, b);
+            this.$set(this.squareData[row - 1], col, a);
+          }
         }
       }
       this.score -= 1;
@@ -154,10 +256,27 @@ export default Vue.extend({
     },
     fillSquare(): void {
       const chars: string[] = ['A', 'S', 'D', 'F', 'G', 'H', 'J'];
+      const obstacleChance = 0.08;
+      
       for (let i = 0; i < 10; i++) {
         for (let j = 0; j < 10; j++) {
-          if (this.squareData[i][j] === '0') {
-            this.$set(this.squareData[i], j, chars[Math.floor(Math.random() * 7)]);
+          if (this.squareData[i][j].isEmpty) {
+            const rand = Math.random();
+            let square: Square;
+            
+            if (rand < obstacleChance * 0.3) {
+              square = this.createSquare('R', false, 0, true, false, false);
+            } else if (rand < obstacleChance * 0.6) {
+              const char = chars[Math.floor(Math.random() * 7)];
+              square = this.createSquare(char, true, 2, false, false, false);
+            } else if (rand < obstacleChance * 0.9) {
+              const char = chars[Math.floor(Math.random() * 7)];
+              square = this.createSquare(char, false, 0, false, true, false);
+            } else {
+              square = this.createSquare(chars[Math.floor(Math.random() * 7)]);
+            }
+            
+            this.$set(this.squareData[i], j, square);
           }
         }
       }
@@ -191,6 +310,11 @@ export default Vue.extend({
   border-radius: 4px;
   margin: 2px;
   color: white;
+  font-size: 14px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .square:active{
   animation-name: jitter;
@@ -217,6 +341,57 @@ export default Vue.extend({
 }
 .square.J{
   background-color: rgb(142, 180, 224);
+}
+
+.square.rock{
+  background: linear-gradient(135deg, #696969 0%, #808080 50%, #A9A9A9 100%);
+  color: #333;
+  font-size: 24px;
+  border: 2px solid #555;
+}
+
+.square.ice-2{
+  background: linear-gradient(135deg, #87CEEB 0%, #B0E0E6 50%, #ADD8E6 100%);
+  border: 2px solid #4682B4;
+  box-shadow: 0 0 8px rgba(135, 206, 235, 0.8), inset 0 0 10px rgba(255, 255, 255, 0.5);
+}
+.square.ice-1{
+  background: linear-gradient(135deg, #B0E0E6 0%, #E0FFFF 50%, #F0FFFF 100%);
+  border: 1px solid #87CEEB;
+  box-shadow: 0 0 4px rgba(135, 206, 235, 0.5), inset 0 0 5px rgba(255, 255, 255, 0.3);
+}
+
+.square.chain{
+  position: relative;
+}
+.square.chain::before{
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  border: 2px solid #8B4513;
+  border-radius: 2px;
+  box-shadow: inset 0 0 10px rgba(139, 69, 19, 0.6);
+  pointer-events: none;
+}
+.square.chain::after{
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  right: 4px;
+  bottom: 4px;
+  background: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 3px,
+    rgba(139, 69, 19, 0.2) 3px,
+    rgba(139, 69, 19, 0.2) 6px
+  );
+  border-radius: 2px;
+  pointer-events: none;
 }
 
 .restart{
