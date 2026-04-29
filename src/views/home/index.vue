@@ -175,14 +175,11 @@ export default Vue.extend({
       const del: any[] = [];
       const specialEffects: any[] = [];
       const processed = new Set<string>();
+      const processedRegions = new Set<string>();
       
       for (let i: number = 0; i < m; i++) {
         for (let j: number = 0; j < n; j++) {
           if (this.squareData[i][j] === '0') {
-            continue;
-          }
-          const key = `${i}-${j}`;
-          if (processed.has(key)) {
             continue;
           }
           
@@ -214,6 +211,66 @@ export default Vue.extend({
           const verticalCount = x1 - x0 + 1;
           const horizontalCount = y1 - y0 + 1;
           
+          if (i === x0 && verticalCount >= 4) {
+            const regionKey = `v_${j}_${x0}_${x1}`;
+            if (!processedRegions.has(regionKey)) {
+              processedRegions.add(regionKey);
+              if (verticalCount >= 5) {
+                specialEffects.push({
+                  type: 'bomb',
+                  row: Math.floor((x0 + x1) / 2),
+                  col: j,
+                });
+              } else {
+                specialEffects.push({
+                  type: 'line_col',
+                  col: j,
+                });
+              }
+            }
+          }
+          
+          if (j === y0 && horizontalCount >= 4) {
+            const regionKey = `h_${i}_${y0}_${y1}`;
+            if (!processedRegions.has(regionKey)) {
+              processedRegions.add(regionKey);
+              if (horizontalCount >= 5) {
+                const hasExistingBomb = specialEffects.some(
+                  (e: any) => e.type === 'bomb' && 
+                    e.row >= Math.floor((x0 + x1) / 2) - 1 && 
+                    e.row <= Math.floor((x0 + x1) / 2) + 1 &&
+                    e.col >= Math.floor((y0 + y1) / 2) - 1 &&
+                    e.col <= Math.floor((y0 + y1) / 2) + 1
+                );
+                if (!hasExistingBomb) {
+                  specialEffects.push({
+                    type: 'bomb',
+                    row: i,
+                    col: Math.floor((y0 + y1) / 2),
+                  });
+                }
+              } else {
+                const hasBombInCol = specialEffects.some(
+                  (e: any) => e.type === 'bomb' && e.col === j
+                );
+                const hasBombInRow = specialEffects.some(
+                  (e: any) => e.type === 'bomb' && e.row === i
+                );
+                if (!hasBombInCol && !hasBombInRow) {
+                  specialEffects.push({
+                    type: 'line_row',
+                    row: i,
+                  });
+                }
+              }
+            }
+          }
+          
+          const key = `${i}-${j}`;
+          if (processed.has(key)) {
+            continue;
+          }
+          
           if (verticalCount >= 3 || horizontalCount >= 3) {
             if (verticalCount >= 3) {
               for (let k = x0; k <= x1; k++) {
@@ -231,26 +288,6 @@ export default Vue.extend({
                   processed.add(posKey);
                   del.push([i, k]);
                 }
-              }
-            }
-            
-            if (i === Math.floor((x0 + x1) / 2) && j === Math.floor((y0 + y1) / 2)) {
-              if (verticalCount >= 5 || horizontalCount >= 5) {
-                specialEffects.push({
-                  type: 'bomb',
-                  row: i,
-                  col: j,
-                });
-              } else if (verticalCount >= 4) {
-                specialEffects.push({
-                  type: 'line_col',
-                  col: j,
-                });
-              } else if (horizontalCount >= 4) {
-                specialEffects.push({
-                  type: 'line_row',
-                  row: i,
-                });
               }
             }
           }
