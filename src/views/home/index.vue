@@ -200,8 +200,8 @@ export default Vue.extend({
     canSwap(row1: number, col1: number, row2: number, col2: number): boolean {
       const square1 = this.squareData[row1][col1];
       const square2 = this.squareData[row2][col2];
-      if (square1.hasChain || square1.isRock) return false;
-      if (square2.hasChain || square2.isRock) return false;
+      if (square1.hasChain || square1.isRock || square1.isIce) return false;
+      if (square2.hasChain || square2.isRock || square2.isIce) return false;
       return true;
     },
     dragEnd(event: any): void {
